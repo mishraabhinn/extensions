@@ -134,6 +134,71 @@ public class FakeTimeProviderTests
         Assert.True(pnow2 > pnow);
     }
 
+    public static TheoryData<TimeSpan> NonUtcOffsets => new()
+    {
+        TimeSpan.FromHours(10),
+        TimeSpan.FromHours(-7),
+        TimeSpan.FromMinutes(330),
+    };
+
+    [Theory]
+    [MemberData(nameof(NonUtcOffsets))]
+    public void Constructor_NonUtcOffset_NormalizesToUtc(TimeSpan offset)
+    {
+        var start = new DateTimeOffset(2026, 1, 1, 12, 0, 0, offset);
+        var timeProvider = new FakeTimeProvider(start);
+
+        var now = timeProvider.GetUtcNow();
+
+        Assert.Equal(TimeSpan.Zero, now.Offset);
+        Assert.Equal(start.UtcDateTime, now.UtcDateTime);
+        Assert.Equal(TimeSpan.Zero, timeProvider.Start.Offset);
+        Assert.Equal(start.UtcDateTime, timeProvider.Start.UtcDateTime);
+        Assert.Equal(start.UtcTicks, timeProvider.GetTimestamp());
+    }
+
+    [Theory]
+    [MemberData(nameof(NonUtcOffsets))]
+    public void SetUtcNow_NonUtcOffset_NormalizesToUtc(TimeSpan offset)
+    {
+        var timeProvider = new FakeTimeProvider();
+        var value = new DateTimeOffset(2026, 1, 1, 12, 0, 0, offset);
+
+        timeProvider.SetUtcNow(value);
+
+        var now = timeProvider.GetUtcNow();
+        Assert.Equal(TimeSpan.Zero, now.Offset);
+        Assert.Equal(value.UtcDateTime, now.UtcDateTime);
+    }
+
+    [Theory]
+    [MemberData(nameof(NonUtcOffsets))]
+    public void AdjustTime_NonUtcOffset_NormalizesToUtc(TimeSpan offset)
+    {
+        var timeProvider = new FakeTimeProvider();
+        var value = new DateTimeOffset(2026, 1, 1, 12, 0, 0, offset);
+
+        timeProvider.AdjustTime(value);
+
+        var now = timeProvider.GetUtcNow();
+        Assert.Equal(TimeSpan.Zero, now.Offset);
+        Assert.Equal(value.UtcDateTime, now.UtcDateTime);
+    }
+
+    [Fact]
+    public void SetUtcNow_SameInstantWithDifferentOffset_DoesNotThrow()
+    {
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var timeProvider = new FakeTimeProvider(start);
+
+        // 05:30+05:30 is the same instant as 00:00Z, so this is not going back in time.
+        timeProvider.SetUtcNow(new DateTimeOffset(2026, 1, 1, 5, 30, 0, TimeSpan.FromMinutes(330)));
+
+        var now = timeProvider.GetUtcNow();
+        Assert.Equal(TimeSpan.Zero, now.Offset);
+        Assert.Equal(start, now);
+    }
+
     [Fact]
     public void LocalTimeZone_Default_IsUtc()
     {
